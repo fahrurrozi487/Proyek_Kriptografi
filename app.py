@@ -206,7 +206,7 @@ def page_dashboard() -> None:
     team_df = pd.DataFrame(
         [
             {"Anggota": "Fiko", "Peran Utama": "Koordinator, S-Box Core & 6 Metrik", "Modul": "src/sbox_core.py, src/sbox_metrics.py"},
-            {"Anggota": "Rozi", "Peran Utama": "Machine Learning Surrogate & Evolusi", "Modul": "src/ml_surrogate.py, src/fitness.py, src/ga_operators.py, src/ga_optimizer.py"},
+            {"Anggota": "Rozi", "Peran Utama": "Machine Learning Surrogate & Memetic SwapNet", "Modul": "src/ml_surrogate.py, src/ml_memetic.py, src/fitness.py, src/ga_operators.py, src/ga_optimizer.py"},
             {"Anggota": "Farhan", "Peran Utama": "AES-128 Modifikasi & Mode CBC + PKCS#7", "Modul": "src/modified_aes.py, src/aes_modes.py"},
             {"Anggota": "Daffa", "Peran Utama": "Pipeline Citra, Statistik Citra & Streamlit", "Modul": "src/image_pipeline.py, src/image_metrics.py, app.py"},
         ]
@@ -344,6 +344,11 @@ def page_ga_optimization() -> None:
             agg = st.selectbox("Agregasi fitness", ["geometric", "arithmetic", "penalized_arithmetic"], index=0)
             dap_norm = st.selectbox("Normalisasi DAP", ["du_inverse", "linear"], index=0)
 
+        enable_memetic = st.checkbox(
+            "Aktifkan Tahap 2: ML-Guided Memetic Spectral Refinement (ML-SwapNet — NL ≥ 104, DU ≤ 8, FP=0/0)",
+            value=False,
+            help="Menggunakan model ML Ridge online + Exact Incremental WHT/DDT untuk pemolesan lanjutan (±15–40 detik).",
+        )
         save_to_disk = st.checkbox("Simpan hasil run ke experiments/runs/ & outputs/sbox/", value=False)
         submitted = st.form_submit_button("Jalankan konstruksi S-Box berbasis ML", type="primary", icon=":material/play_arrow:")
 
@@ -373,6 +378,14 @@ def page_ga_optimization() -> None:
                 "ucb_beta": float(ucb_beta),
             }
         )
+        cfg["memetic_refinement"] = {
+            "enabled": bool(enable_memetic and ml_enabled),
+            "swap_model_type": "ridge",
+            "phase_a_evals": 14000,
+            "phase_b_evals": 2500,
+            "batch_size": 48,
+            "prefer_zero_fp": True,
+        }
         cfg["fitness"].update({"aggregation": agg, "dap_normalization": dap_norm})
 
         progress = st.progress(0.0, text="Memulai inisialisasi 100% acak (from-scratch)...")

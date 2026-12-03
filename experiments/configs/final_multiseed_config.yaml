@@ -1,8 +1,8 @@
 experiment_name: saeo_extratrees_cx
 seed: 42
 ga:
-  population_size: 40
-  generations: 90
+  population_size: 30
+  generations: 45
   crossover_operator: cx
   crossover_prob: 0.8
   mutation_prob: 0.3
@@ -23,6 +23,13 @@ ml_surrogate:
   ucb_beta: 0.25
   diversity_pick_ratio: 0.15
   max_archive_size: 2500
+memetic_refinement:
+  enabled: true
+  swap_model_type: ridge
+  phase_a_evals: 22000
+  phase_b_evals: 3500
+  batch_size: 48
+  prefer_zero_fp: true
 fitness:
   aggregation: geometric
   epsilon: 1.0e-06

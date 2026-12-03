@@ -41,6 +41,7 @@ from src.ga_operators import (
     multi_swap_mutation,
     population_diversity,
 )
+from src.ml_memetic import run_ml_memetic_refinement
 from src.ml_surrogate import (
     FEATURE_NAMES,
     SBoxSurrogateModel,
@@ -437,9 +438,47 @@ def run_ga(
         fitness_vals = [f.fitness for _, f in evaluated]
         _record_generation(gen)
 
-    # Pelatihan evaluasi final model ML pada seluruh arsip di akhir run
+    # Pelatihan evaluasi final model ML pada seluruh arsip di akhir run Tahap 1
     if ml_enabled and surrogate is not None and len(archive_y) >= 30:
         _maybe_retrain_surrogate(generations)
+
+    # Tahap 2 (opsional): ML-Guided Memetic Spectral & Multi-Objective Refinement (ML-SwapNet)
+    mem_cfg = cfg.get("memetic_refinement", {})
+    mem_enabled = bool(mem_cfg.get("enabled", False)) and ml_enabled
+    mem_summary: dict[str, Any] = {"enabled": False}
+    if mem_enabled:
+        mem_res = run_ml_memetic_refinement(
+            global_best_sbox,
+            seed=seed,
+            fitness_cfg=fitness_cfg,
+            phase_a_evals=int(mem_cfg.get("phase_a_evals", 18000)),
+            phase_b_evals=int(mem_cfg.get("phase_b_evals", 2500)),
+            batch_size=int(mem_cfg.get("batch_size", 48)),
+            swap_model_type=str(mem_cfg.get("swap_model_type", "ridge")),
+            prefer_zero_fp=bool(mem_cfg.get("prefer_zero_fp", True)),
+        )
+        mem_summary = mem_res.ml_swap_summary
+        stats["candidates_screened_by_ml"] += mem_res.candidates_screened
+        if mem_res.best_fitness > global_best_fit:
+            global_best_fit = mem_res.best_fitness
+            global_best_sbox = list(mem_res.best_sbox)
+            global_best_metrics = dict(mem_res.best_metrics)
+            global_best_scores = dict(mem_res.best_scores)
+            # Perbarui entri generasi terakhir pada history agar grafik konvergensi mencerminkan lompatan Tahap 2
+            if history:
+                history[-1]["global_best_fitness"] = round(global_best_fit, 6)
+                history[-1]["best_fitness"] = round(global_best_fit, 6)
+                history[-1]["best_nl_vectorial"] = int(global_best_metrics["nl_vectorial"])
+                history[-1]["best_nl_coord_mean"] = round(float(global_best_metrics["nl_coord_mean"]), 4)
+                history[-1]["best_sac_mean"] = round(float(global_best_metrics["sac_mean"]), 6)
+                history[-1]["best_sac_mae"] = round(float(global_best_metrics["sac_mae"]), 6)
+                history[-1]["best_bic_nl_min"] = int(global_best_metrics["bic_nl_min"])
+                history[-1]["best_bic_sac_mean"] = round(float(global_best_metrics["bic_sac_mean"]), 6)
+                history[-1]["best_bic_sac_mae"] = round(float(global_best_metrics["bic_sac_mae"]), 6)
+                history[-1]["best_lap"] = round(float(global_best_metrics["lap"]), 6)
+                history[-1]["best_dap"] = round(float(global_best_metrics["dap"]), 6)
+                history[-1]["best_du"] = int(global_best_metrics["du"])
+                history[-1]["best_paper_sv"] = round(float(global_best_metrics["paper_sv"]), 6)
 
     elapsed = time.perf_counter() - start_time
 
@@ -476,6 +515,7 @@ def run_ga(
         "top_feature_importances": top_imp,
         "ml_history": ml_history,
         "val_predictions_sample": surrogate.val_predictions_sample if surrogate else [],
+        "memetic_refinement": mem_summary,
     }
 
     return GAResult(

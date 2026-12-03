@@ -31,6 +31,14 @@ ml_surrogate:
   diversity_pick_ratio: 0.15       # Proporsi slot eksplorasi acak agar model ML tetap terkalibrasi
   max_archive_size: 2500           # Kapasitas maksimum arsip pelatihan online
 
+memetic_refinement:
+  enabled: true                    # Tahap 2: ML-Guided Memetic Spectral Refinement (ML-SwapNet)
+  swap_model_type: "ridge"         # Pilihan: "ridge", "extra_trees", "mlp"
+  phase_a_evals: 20000             # Anggaran evaluasi inkremental Fase 2A (WCF+DCF+SAC+FP)
+  phase_b_evals: 3000              # Anggaran pemolesan Kunci-NL Eksak Fase 2B (DU/SAC/BIC/FP=0)
+  batch_size: 48                   # Jumlah kandidat swap disaring model ML per langkah
+  prefer_zero_fp: true             # Prioritaskan eliminasi Fixed Point & Opposite Fixed Point (0/0)
+
 fitness:
   aggregation: "geometric"         # Pilihan: "geometric", "arithmetic", "penalized_arithmetic"
   epsilon: 1.0e-6                  # Menghindari produk nol pada geometric mean

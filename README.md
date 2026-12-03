@@ -4,7 +4,7 @@ Proyek kelompok Mata Kuliah Kriptografi (Program Studi Teknik Informatika).
 
 - **Anggota Tim:**
   - **Fiko** — Koordinator, S-Box Core, Validasi & 6 Metrik Kriptografi (`src/sbox_core.py`, `src/sbox_metrics.py`)
-  - **Rozi** — Machine Learning Surrogate (`scikit-learn`), Fitness Gabungan & Optimizer Evolusioner (`src/ml_surrogate.py`, `src/fitness.py`, `src/ga_operators.py`, `src/ga_optimizer.py`)
+  - **Rozi** — Machine Learning Surrogate & Memetic SwapNet (`scikit-learn`), Fitness Gabungan & Optimizer Evolusioner (`src/ml_surrogate.py`, `src/ml_memetic.py`, `src/fitness.py`, `src/ga_operators.py`, `src/ga_optimizer.py`)
   - **Farhan** — Primitif AES-128 Modifikasi & Mode CBC + PKCS#7 (`src/modified_aes.py`, `src/aes_modes.py`)
   - **Daffa** — Pipeline Citra, Metrik Citra & Aplikasi Streamlit (`src/image_pipeline.py`, `src/image_metrics.py`, `app.py`)
 - **Paper Referensi (Benchmark Eksternal & Rumus 6 Metrik):** Alamsyah et al. (2025), *"AES S-box modification uses affine matrices exploration for increased S-box strength"*, *Nonlinear Dynamics* 113:3869–3890 (`s11071-024-10414-3.pdf`).
@@ -69,8 +69,12 @@ Seluruh pengujian mencakup:
 
 ---
 
-## Ringkasan Metode Machine Learning Surrogate (`src/ml_surrogate.py`)
+## Ringkasan Metode Machine Learning 2-Tahap (`src/ml_surrogate.py` + `src/ml_memetic.py`)
 
-1. **Ekstraksi 30 Fitur Ringan:** 64-mask WHT (8 koordinat + 28 BIC + 28 sampel), statistik spektral (`WHT L4`, jumlah puncak `>=28` & `>=24`), 8-flip SAC & BIC-SAC, 32-baris DDT terstratifikasi, jumlah *fixed points*, dan Hamming distance I/O.
-2. **Online Active Learning + UCB Acquisition:** Model `scikit-learn` dilatih ulang berkala pada arsip S-Box terevaluasi (validasi hold-out 80/20 mencatat $R^2$, MAE, RMSE, dan Spearman $\rho$). Di setiap generasi, model ML menyaring pool kandidat $5\times$ lebih besar memakai skor akuisisi $\text{UCB}(S) = \hat{\mu}(S) + \beta\hat{\sigma}(S)$ sebelum evaluasi eksak 6 metrik dan seleksi $(\mu + \lambda)$.
+1. **Tahap 1 — ML Surrogate-Assisted Evolutionary Search (`ML-SAEO`, `src/ml_surrogate.py`):**
+   - **Ekstraksi 30 Fitur Ringan:** 64-mask WHT (8 koordinat + 28 BIC + 28 sampel), statistik spektral (`WHT L4`, jumlah puncak `>=28` & `>=24`), 8-flip SAC & BIC-SAC, 32-baris DDT terstratifikasi, jumlah *fixed points*, dan Hamming distance I/O.
+   - **Online Active Learning + UCB Acquisition:** Model `scikit-learn` (`ExtraTreesRegressor` / `RandomForestRegressor` / `MLPRegressor`) dilatih ulang berkala (validasi hold-out 80/20 mencatat $R^2$, MAE, RMSE, Spearman $\rho$) dan menyaring pool kandidat $5\times$ memakai $\text{UCB}(S) = \hat{\mu}(S) + \beta\hat{\sigma}(S)$.
+2. **Tahap 2 — ML-Guided Memetic Spectral Refinement (`ML-SwapNet`, `src/ml_memetic.py`):**
+   - **Fase 2A (Joint Multi-Objective ML-SwapNet):** Model `scikit-learn` (`Ridge` / `ExtraTrees` / `MLP` pada target `signed_log1p`) dilatih secara online pada 10 fitur spektral & struktural 2-swap untuk menyaring batch 48 kandidat swap per langkah, dipadukan *Exact Incremental Rank-1 WHT* + *Exact Incremental O(254) DDT* + *Smooth Walsh & Differential Cost* (WCF + DCF + SAC + BIC-SAC + FP/OFP).
+   - **Fase 2B (Locked-NL Exact-Guard Polish):** Memanfaatkan Teorema $O(\text{cnt}_M)$ ($|\Delta W| \le 4$) untuk mengunci Nonlinearity terbaik secara eksak sambil memoles DU ($\le 8$), SAC MAE, BIC-SAC MAE, BIC-NL, dan mengeliminasi Fixed Point / Opposite Fixed Point (`0/0`).
 3. **Normalisasi 6 Metrik & Fitness Gabungan:** $Q_1 \dots Q_6 \in [0, 1]$ (dengan $Q_6 = \min(1, 4/\text{DU})$) digabungkan melalui **Geometric Mean**.

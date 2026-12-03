@@ -170,6 +170,8 @@ def _build_pilot_configs(pop_size: int, generations: int, seed: int) -> list[tup
     base["seed"] = seed
     base["ga"]["population_size"] = pop_size
     base["ga"]["generations"] = generations
+    # Nonaktifkan Tahap 2 pada 16 varian ablasi Tahap 1 agar perbandingan anggaran evaluasi 100% setara
+    base.setdefault("memetic_refinement", {})["enabled"] = False
 
     specs: list[tuple[str, str, dict[str, Any]]] = []
 
@@ -184,11 +186,26 @@ def _build_pilot_configs(pop_size: int, generations: int, seed: int) -> list[tup
                 cfg[section] = vals
         specs.append((group, name, cfg))
 
-    # 1. Ablasi ML vs Non-ML & perbandingan 3 model Machine Learning (ExtraTrees, RandomForest, MLP)
+    # 1. Ablasi ML vs Non-ML, 3 model ML Tahap 1, & Arsitektur Penuh Tahap 1+2 (ML-MSAO)
     _make("ml_model", "pure_ga_no_ml", {"ml_surrogate": {"enabled": False}})
     _make("ml_model", "ml_extra_trees", {"ml_surrogate": {"enabled": True, "model_type": "extra_trees"}})
     _make("ml_model", "ml_random_forest", {"ml_surrogate": {"enabled": True, "model_type": "random_forest"}})
     _make("ml_model", "ml_mlp_neural", {"ml_surrogate": {"enabled": True, "model_type": "mlp"}})
+    _make(
+        "ml_model",
+        "ml_msao_memetic",
+        {
+            "ml_surrogate": {"enabled": True, "model_type": "extra_trees"},
+            "memetic_refinement": {
+                "enabled": True,
+                "swap_model_type": "ridge",
+                "phase_a_evals": 14000,
+                "phase_b_evals": 2500,
+                "batch_size": 48,
+                "prefer_zero_fp": True,
+            },
+        },
+    )
 
     # 2. Perbandingan operator crossover pada ML-SAEO (CX vs PMX vs OX)
     _make("crossover", "cx", {"ga": {"crossover_operator": "cx"}})
@@ -314,11 +331,21 @@ def step_multiseed(
     base["ga"]["mutation_strength"] = mutation_strength
     base["ml_surrogate"]["enabled"] = True
     base["ml_surrogate"]["model_type"] = model_type
+    base.setdefault("memetic_refinement", {}).update(
+        {
+            "enabled": True,
+            "swap_model_type": "ridge",
+            "phase_a_evals": 22000,
+            "phase_b_evals": 3500,
+            "batch_size": 48,
+            "prefer_zero_fp": True,
+        }
+    )
 
     run_configs: list[dict[str, Any]] = []
     for s in seeds:
         c = copy.deepcopy(base)
-        c["experiment_name"] = f"final_saeo_{model_type}_{crossover_op}"
+        c["experiment_name"] = f"final_msao_{model_type}_{crossover_op}"
         c["seed"] = s
         run_configs.append(c)
 
@@ -340,10 +367,11 @@ def step_multiseed(
             val = res.ml_summary.get("final_validation", {})
             print(
                 f"  [DONE] seed={res.seed:4d} | Fit={res.best_fitness:.6f} "
-                f"NL={m['nl_vectorial']}(c={m['nl_coord_mean']:.2f}) SAC={m['sac_mean']:.5f} "
+                f"NL={m['nl_vectorial']}(c={m['nl_coord_mean']:.2f}) SAC={m['sac_mean']:.5f}(mae={m['sac_mae']:.4f}) "
                 f"BIC-NL={m['bic_nl_min']} BIC-SAC={m['bic_sac_mean']:.5f} "
-                f"LAP={m['lap']:.4f} DU={m['du']} DiffAES={res.hamming_to_aes['byte_diff_count']}/256 "
-                f"R2={val.get('val_r2')} Sp={val.get('val_spearman')} ({res.elapsed_seconds:.1f}s)"
+                f"LAP={m['lap']:.5f} DU={m['du']} FP={m['fixed_points']}/{m['opposite_fixed_points']} "
+                f"DiffAES={res.hamming_to_aes['byte_diff_count']}/256 "
+                f"Sp={val.get('val_spearman')} ({res.elapsed_seconds:.1f}s)"
             )
 
     results.sort(key=lambda r: r.seed)
@@ -382,12 +410,20 @@ def step_multiseed(
                 "du": m["du"],
                 "paper_s": round(m["paper_s"], 6),
                 "paper_sv": round(m["paper_sv"], 6),
+                "fixed_points": m["fixed_points"],
+                "opposite_fixed_points": m["opposite_fixed_points"],
+                "cycle_count": m.get("cycle_count"),
                 "byte_diff_aes": res.hamming_to_aes["byte_diff_count"],
                 "bit_hamming_aes": res.hamming_to_aes["bit_hamming_distance"],
                 "ml_val_r2": val.get("val_r2"),
                 "ml_val_mae": val.get("val_mae"),
                 "ml_val_rmse": val.get("val_rmse"),
                 "ml_val_spearman": val.get("val_spearman"),
+                "ml_swap_spearman": (
+                    res.ml_summary.get("memetic_refinement", {})
+                    .get("final_validation", {})
+                    .get("val_spearman")
+                ),
                 "candidates_screened_by_ml": res.ml_summary.get("candidates_screened_by_ml", 0),
                 "total_evaluations": res.total_evaluations,
                 "elapsed_seconds": res.elapsed_seconds,
@@ -403,7 +439,7 @@ def step_multiseed(
     best_res = max(results, key=lambda r: r.best_fitness)
     best_meta = {
         "experiment_name": best_res.experiment_name,
-        "method": "ML_Surrogate_Assisted_Evolutionary_Search_From_Scratch",
+        "method": "ML_Memetic_Surrogate_Assisted_Search_From_Scratch",
         "ml_model_type": best_res.ml_summary.get("model_type"),
         "seed": best_res.seed,
         "best_fitness": best_res.best_fitness,
@@ -416,12 +452,12 @@ def step_multiseed(
         "config": best_res.config,
     }
     best_sbox_path = OUTPUTS_SBOX_DIR / "best_ml_sbox.json"
-    save_sbox_json(best_res.best_sbox, best_sbox_path, name=f"ML_SAEO_Best_Seed{best_res.seed}", metadata=best_meta)
+    save_sbox_json(best_res.best_sbox, best_sbox_path, name=f"ML_MSAO_Best_Seed{best_res.seed}", metadata=best_meta)
     # Simpan juga salinan di best_ga_sbox.json agar kompatibel dengan skrip/referensi lama
     save_sbox_json(
         best_res.best_sbox,
         OUTPUTS_SBOX_DIR / "best_ga_sbox.json",
-        name=f"ML_SAEO_Best_Seed{best_res.seed}",
+        name=f"ML_MSAO_Best_Seed{best_res.seed}",
         metadata=best_meta,
     )
 
