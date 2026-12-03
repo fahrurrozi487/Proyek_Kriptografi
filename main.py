@@ -33,6 +33,7 @@ from src.fitness import compute_fitness
 from src.ga_optimizer import GAResult, load_ga_config, run_ga, save_ga_result
 from src.image_metrics import (
     calculate_image_metrics,
+    plot_adjacent_correlation_scatter,
     plot_histogram_comparison,
     plot_matrix_heatmap,
 )
@@ -571,6 +572,14 @@ def step_image_evaluation() -> None:
             )
             plt.close(fig_h)
 
+            fig_sc = plot_adjacent_correlation_scatter(
+                img_data.pixel_array,
+                enc.preview_array,
+                title=f"Korelasi Piksel Bertetangga {img_path.name} — {sbox_name}",
+                save_path=OUTPUTS_CHARTS_DIR / f"corr_scatter_{tag}.png",
+            )
+            plt.close(fig_sc)
+
             row = {
                 "image": img_path.name,
                 "mode": img_data.mode,
@@ -582,12 +591,18 @@ def step_image_evaluation() -> None:
                 "entropy_original": round(metrics["entropy"]["original"]["overall"], 6),
                 "entropy_cipher_preview": round(metrics["entropy"]["cipher_preview"]["overall"], 6),
                 "entropy_cipher_full": round(metrics["entropy"]["cipher_full_bytes"], 6),
+                "chi2_cipher_mean": round(metrics["chi_square"]["cipher_preview"]["mean_chi2"], 2),
+                "chi2_pass_005": metrics["chi_square"]["cipher_preview"]["all_channels_pass"],
                 "corr_orig_h": round(metrics["correlation"]["original"]["horizontal"], 5),
                 "corr_cipher_h": round(metrics["correlation"]["cipher_preview"]["horizontal"], 5),
                 "corr_cipher_v": round(metrics["correlation"]["cipher_preview"]["vertical"], 5),
                 "corr_cipher_d": round(metrics["correlation"]["cipher_preview"]["diagonal"], 5),
                 "npcr_overall_pct": round(metrics["npcr_uaci"]["overall_npcr"], 4),
                 "uaci_overall_pct": round(metrics["npcr_uaci"]["overall_uaci"], 4),
+                "pass_wu_npcr": metrics["npcr_uaci"]["pass_wu_npcr"],
+                "pass_wu_uaci": metrics["npcr_uaci"]["pass_wu_uaci"],
+                "key_1bit_npcr_pct": round(metrics["key_sensitivity_1bit"]["npcr_1bit_key"], 4),
+                "key_1bit_uaci_pct": round(metrics["key_sensitivity_1bit"]["uaci_1bit_key"], 4),
                 "npcr_full_ct_pct": round(metrics["npcr_uaci"]["full_ciphertext_npcr"], 4),
                 "uaci_full_ct_pct": round(metrics["npcr_uaci"]["full_ciphertext_uaci"], 4),
                 "encrypt_seconds": enc.elapsed_seconds,

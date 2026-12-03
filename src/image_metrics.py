@@ -136,6 +136,131 @@ def compute_adjacent_correlation(arr: np.ndarray) -> dict[str, float]:
     }
 
 
+CHI2_CRITICAL_005 = 293.2478  # Nilai kritis chi-square (df=255, alpha=0.05)
+
+
+def compute_chi_square(arr: np.ndarray, mode: str) -> dict[str, Any]:
+    """Menghitung uji keseragaman histogram Chi-Square (df=255, alpha=0.05 -> kritis 293.2478)."""
+    names = _channel_names(mode)
+
+    def _chi2_1d(vals: np.ndarray) -> float:
+        obs = np.bincount(vals.ravel(), minlength=256).astype(np.float64)
+        exp = float(vals.size) / 256.0
+        if exp <= 0:
+            return 0.0
+        return float(np.sum(((obs - exp) ** 2) / exp))
+
+    per_channel: dict[str, dict[str, Any]] = {}
+    if len(names) == 1:
+        stat = _chi2_1d(arr)
+        per_channel[names[0]] = {"chi2": stat, "pass_alpha_005": stat < CHI2_CRITICAL_005}
+    else:
+        for idx, ch_name in enumerate(names):
+            stat = _chi2_1d(arr[:, :, idx])
+            per_channel[ch_name] = {"chi2": stat, "pass_alpha_005": stat < CHI2_CRITICAL_005}
+
+    all_pass = all(v["pass_alpha_005"] for v in per_channel.values())
+    mean_chi2 = float(np.mean([v["chi2"] for v in per_channel.values()]))
+    return {
+        "critical_alpha_005": CHI2_CRITICAL_005,
+        "mean_chi2": mean_chi2,
+        "all_channels_pass": all_pass,
+        "per_channel": per_channel,
+    }
+
+
+def compute_wu_thresholds(num_pixels_per_channel: int) -> dict[str, float]:
+    """Menghitung ambang statistik uji Wu, Noonan & Agaian (2011) pada alpha=0.05 untuk 8-bit."""
+    n = max(1, int(num_pixels_per_channel))
+    f_max = 255.0
+    # NPCR one-sided alpha=0.05 (z = 1.6448536)
+    npcr_ideal = (f_max / (f_max + 1.0)) * 100.0
+    npcr_crit = ((f_max - 1.6448536 * np.sqrt(f_max / n)) / (f_max + 1.0)) * 100.0
+    # UACI two-sided alpha=0.05 (z = 1.9599640)
+    uaci_mu = ((f_max + 2.0) / (3.0 * f_max + 3.0)) * 100.0
+    uaci_sigma = np.sqrt(((f_max + 2.0) * (f_max * f_max + 2.0 * f_max + 3.0)) / (18.0 * ((f_max + 1.0) ** 2) * f_max * n)) * 100.0
+    return {
+        "npcr_ideal": float(npcr_ideal),
+        "npcr_crit_005": float(npcr_crit),
+        "uaci_ideal": float(uaci_mu),
+        "uaci_low_005": float(uaci_mu - 1.9599640 * uaci_sigma),
+        "uaci_high_005": float(uaci_mu + 1.9599640 * uaci_sigma),
+    }
+
+
+def compute_key_sensitivity_1bit(
+    original: ImageData,
+    enc_result: EncryptedImageResult,
+    key: bytes,
+    sbox: Sequence[int],
+) -> dict[str, Any]:
+    """Uji sensitivitas kunci 1-bit: balik tepat 1 bit pada kunci (LSB byte terakhir), hitung NPCR & UACI."""
+    key_1bit = bytearray(key)
+    key_1bit[-1] ^= 0x01
+    enc_k2 = encrypt_image(
+        original,
+        key=bytes(key_1bit),
+        sbox=sbox,
+        iv=enc_result.iv,
+        sbox_name=enc_result.sbox_name,
+    )
+    res = compute_npcr_uaci(enc_result.preview_array, enc_k2.preview_array, original.mode)
+    return {
+        "npcr_1bit_key": res["overall_npcr"],
+        "uaci_1bit_key": res["overall_uaci"],
+        "per_channel": res["per_channel"],
+    }
+
+
+def plot_adjacent_correlation_scatter(
+    orig_arr: np.ndarray,
+    cipher_arr: np.ndarray,
+    title: str = "Sebaran Korelasi Piksel Bertetangga (Plain vs Cipher)",
+    sample_n: int = 2500,
+    seed: int = 42,
+    save_path: str | Path | None = None,
+) -> plt.Figure:
+    """Membuat scatter plot korelasi piksel bertetangga (Horizontal, Vertikal, Diagonal)."""
+    p_orig = orig_arr if orig_arr.ndim == 2 else orig_arr[:, :, 0]
+    p_ciph = cipher_arr if cipher_arr.ndim == 2 else cipher_arr[:, :, 0]
+    rng = np.random.default_rng(seed)
+
+    def _sample_pairs(plane: np.ndarray, direction: str) -> tuple[np.ndarray, np.ndarray]:
+        if direction == "Horizontal":
+            a, b = plane[:, :-1].ravel(), plane[:, 1:].ravel()
+        elif direction == "Vertikal":
+            a, b = plane[:-1, :].ravel(), plane[1:, :].ravel()
+        else:
+            a, b = plane[:-1, :-1].ravel(), plane[1:, 1:].ravel()
+        idx = rng.choice(a.size, size=min(sample_n, a.size), replace=False)
+        return a[idx], b[idx]
+
+    fig, axes = plt.subplots(2, 3, figsize=(11.5, 6.2))
+    dirs = ["Horizontal", "Vertikal", "Diagonal"]
+    for col_idx, d in enumerate(dirs):
+        x0, y0 = _sample_pairs(p_orig, d)
+        axes[0, col_idx].scatter(x0, y0, s=2, alpha=0.45, color="#2563eb")
+        axes[0, col_idx].set_title(f"Plain — {d}")
+        axes[0, col_idx].set_xlim(0, 255)
+        axes[0, col_idx].set_ylim(0, 255)
+
+        x1, y1 = _sample_pairs(p_ciph, d)
+        axes[1, col_idx].scatter(x1, y1, s=2, alpha=0.45, color="#0f766e")
+        axes[1, col_idx].set_title(f"Cipher — {d}")
+        axes[1, col_idx].set_xlim(0, 255)
+        axes[1, col_idx].set_ylim(0, 255)
+
+    axes[0, 0].set_ylabel("Piksel Tetangga (Plain)")
+    axes[1, 0].set_ylabel("Piksel Tetangga (Cipher)")
+    fig.suptitle(title, fontsize=12, fontweight="bold")
+    fig.tight_layout()
+    if save_path is not None:
+        path = Path(save_path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fig.savefig(path, dpi=150, bbox_inches="tight")
+    return fig
+
+
 def create_one_pixel_modified_image(
     original: ImageData,
     pixel_pos: tuple[int, int] = (0, 0),
@@ -176,6 +301,10 @@ def calculate_image_metrics(
 
     orig_corr = compute_adjacent_correlation(original.pixel_array)
     cipher_corr = compute_adjacent_correlation(enc_result.preview_array)
+    orig_chi2 = compute_chi_square(original.pixel_array, original.mode)
+    cipher_chi2 = compute_chi_square(enc_result.preview_array, original.mode)
+    wu_thresh = compute_wu_thresholds(original.width * original.height)
+    key_sens = compute_key_sensitivity_1bit(original, enc_result, key=key, sbox=sbox)
 
     # Protokol differential test NPCR/UACI terkontrol: ubah tepat 1 piksel, pakai key & IV sama
     mod_img = create_one_pixel_modified_image(original, pixel_pos=diff_pixel, delta=1)
@@ -212,10 +341,18 @@ def calculate_image_metrics(
             "original": orig_corr,
             "cipher_preview": cipher_corr,
         },
+        "chi_square": {
+            "original": orig_chi2,
+            "cipher_preview": cipher_chi2,
+        },
+        "key_sensitivity_1bit": key_sens,
         "npcr_uaci": {
             **npcr_uaci,
             "full_ciphertext_npcr": full_npcr,
             "full_ciphertext_uaci": full_uaci,
+            "wu_2011_thresholds": wu_thresh,
+            "pass_wu_npcr": npcr_uaci["overall_npcr"] > wu_thresh["npcr_crit_005"],
+            "pass_wu_uaci": wu_thresh["uaci_low_005"] <= npcr_uaci["overall_uaci"] <= wu_thresh["uaci_high_005"],
             "diff_pixel": list(diff_pixel),
             "protocol_note": (
                 "Uji diferensial terkontrol: 1 komponen piksel pada posisi (row, col) diubah +1 mod 256, "

@@ -6,12 +6,6 @@ Pemilik modul: Daffa (UI & Pipeline Citra), terintegrasi dengan modul:
 - Fiko: src/sbox_core.py, src/sbox_metrics.py
 - Rozi: src/ml_surrogate.py, src/fitness.py, src/ga_operators.py, src/ga_optimizer.py
 - Farhan: src/modified_aes.py, src/aes_modes.py
-
-Catatan kepatuhan metodologi:
-- Konstruksi S-Box 100% non-aljabar & from-scratch (TANPA polinomial GF(2^8), TANPA matriks affine,
-  TANPA seeding AES S-Box).
-- AES Standard & Alamsyah S-box_44 HANYA ditampilkan sebagai tolok ukur (benchmark) pembanding eksternal.
-- Tidak ada duplikasi algoritma kriptografi, ML, maupun metrik di file ini.
 """
 
 from __future__ import annotations
@@ -30,6 +24,7 @@ from src.fitness import compute_fitness
 from src.ga_optimizer import GAResult, load_ga_config, run_ga, save_ga_result
 from src.image_metrics import (
     calculate_image_metrics,
+    plot_adjacent_correlation_scatter,
     plot_histogram_comparison,
     plot_matrix_heatmap,
 )
@@ -60,9 +55,15 @@ OUTPUTS_SBOX_DIR = ROOT / "outputs" / "sbox"
 OUTPUTS_DIR = ROOT / "outputs"
 DATA_IMAGES_DIR = ROOT / "data" / "images"
 
+GITHUB_URL = "https://github.com/fahrurrozi487/Proyek_Kriptografi"
+COLAB_URL = (
+    "https://colab.research.google.com/github/fahrurrozi487/Proyek_Kriptografi/"
+    "blob/main/Proyek_Kriptografi_ML_SBox_AES_Colab.ipynb"
+)
+
 st.set_page_config(
     page_title="ML-SAEO S-Box & AES-128 Modifikasi — Proyek Kriptografi",
-    page_icon="🔐",
+    page_icon=":material/enhanced_encryption:",
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -108,51 +109,63 @@ def _sbox_to_dataframe(sbox: list[int], fmt: str = "Hex") -> pd.DataFrame:
 
 def _render_metric_cards(m: dict[str, Any], fit_val: float | None = None) -> None:
     cols = st.columns(7 if fit_val is not None else 6)
-    cols[0].metric("NL (Vectorial)", f"{m['nl_vectorial']}", f"Coord μ={m['nl_coord_mean']:.2f}")
-    cols[1].metric("SAC (Mean)", f"{m['sac_mean']:.5f}", f"MAE={m['sac_mae']:.4f}")
-    cols[2].metric("BIC-NL (Min)", f"{m['bic_nl_min']}", f"Mean={m['bic_nl_mean']:.2f}")
-    cols[3].metric("BIC-SAC (Mean)", f"{m['bic_sac_mean']:.5f}", f"MAE={m['bic_sac_mae']:.4f}")
-    cols[4].metric("LAP (Max Bias)", f"{m['lap']:.5f}", "Ideal → 0")
-    cols[5].metric("DAP (DU)", f"{m['dap']:.6f}", f"DU = {m['du']}")
+    with cols[0].container(border=True):
+        st.metric("NL (Vectorial)", f"{m['nl_vectorial']}", f"Coord μ={m['nl_coord_mean']:.2f}")
+    with cols[1].container(border=True):
+        st.metric("SAC (Mean)", f"{m['sac_mean']:.5f}", f"MAE={m['sac_mae']:.4f}")
+    with cols[2].container(border=True):
+        st.metric("BIC-NL (Min)", f"{m['bic_nl_min']}", f"Mean={m['bic_nl_mean']:.2f}")
+    with cols[3].container(border=True):
+        st.metric("BIC-SAC (Mean)", f"{m['bic_sac_mean']:.5f}", f"MAE={m['bic_sac_mae']:.4f}")
+    with cols[4].container(border=True):
+        st.metric("LAP (Max Bias)", f"{m['lap']:.5f}", "Ideal → 0")
+    with cols[5].container(border=True):
+        st.metric("DAP (DU)", f"{m['dap']:.6f}", f"DU = {m['du']}")
     if fit_val is not None:
-        cols[6].metric("Fitness Gabungan", f"{fit_val:.5f}", f"SV={m['paper_sv']:.3f}")
+        with cols[6].container(border=True):
+            st.metric("Fitness Gabungan", f"{fit_val:.5f}", f"SV={m['paper_sv']:.3f}")
 
 
 def _render_academic_disclaimer() -> None:
     st.info(
-        "**Kepatuhan Metodologi & Batas Klaim:** Konstruksi S-Box di proyek ini menggunakan **100% Machine Learning "
-        "(Surrogate-Assisted Evolutionary Search — `scikit-learn`) dari nol (`random_scratch`)** tanpa metode aljabar, "
-        "polinomial ireduksibel, matriks affine, maupun *seeding* AES S-Box. AES Standard dan `S-box_44` (Alamsyah et al., 2025) "
-        "hanya dipakai sebagai **benchmark pembanding eksternal**. Mengganti S-Box AES menghasilkan *cipher modifikasi* untuk "
-        "penelitian akademik, bukan AES standar FIPS 197 untuk data produksi."
+        "Konstruksi S-Box pada proyek ini menggunakan **100% Machine Learning (Surrogate-Assisted Evolutionary "
+        "Search — `scikit-learn`) dari nol (`random_scratch`)** tanpa metode aljabar, polinomial ireduksibel, "
+        "matriks affine, maupun *seeding* AES S-Box. AES Standard dan `S-box_44` (Alamsyah et al., 2025) hanya "
+        "dipakai sebagai **benchmark pembanding eksternal**. Mengganti S-Box AES menghasilkan *cipher modifikasi* "
+        "untuk eksperimen akademik, bukan AES standar FIPS 197 untuk data produksi.",
+        icon=":material/verified_user:",
     )
 
 
 # ==================== HALAMAN 1: DASHBOARD ====================
 def page_dashboard() -> None:
-    st.title("Dashboard Proyek Kriptografi Kelompok")
+    st.title("Konstruksi S-Box 8-bit Berbasis Machine Learning & AES-128 Modifikasi")
     st.caption(
-        "Konstruksi S-Box 8-bit Menggunakan Machine Learning (Surrogate-Assisted Evolutionary Search) "
-        "& AES-128 Modifikasi untuk Enkripsi Citra Digital"
-    )
-    st.markdown(
-        "**Tim:** Fiko (Koordinator & 6 Metrik) • Rozi (Machine Learning Surrogate & Evolusi) • "
-        "Farhan (AES-128 Modifikasi) • Daffa (Pipeline Citra & Streamlit)"
+        "Surrogate-Assisted Evolutionary Search (`scikit-learn`) 100% From-Scratch untuk Enkripsi & Dekripsi Citra Digital"
     )
 
     _render_academic_disclaimer()
 
-    st.subheader("Status Modul & Artefak Eksperimen")
+    # Tautan cepat Colab & GitHub
+    l1, l2, _ = st.columns([1, 1, 2])
+    l1.link_button("Buka Google Colab", COLAB_URL, icon=":material/code:", width="stretch")
+    l2.link_button("Lihat Repository GitHub", GITHUB_URL, icon=":material/folder_code:", width="stretch")
+
+    st.subheader("Status modul & artefak eksperimen")
     baseline_csv = OUTPUTS_SBOX_DIR / "baseline_metrics.csv"
     multiseed_csv = EXPERIMENTS_RUNS_DIR / "multiseed_summary.csv"
     best_ml_json = OUTPUTS_SBOX_DIR / "best_ml_sbox.json"
     img_csv = OUTPUTS_DIR / "image_metrics_comparison.csv"
 
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric("M1 — Benchmark 6 Metrik", "Tersedia" if baseline_csv.exists() else "Belum dijalankan")
-    c2.metric("M2 — ML Surrogate (SAEO)", "Tersedia" if multiseed_csv.exists() else "Belum dijalankan")
-    c3.metric("M3 — AES-128 Modifikasi", "Siap (FIPS 197 KAT)")
-    c4.metric("M4 — Uji Citra", "Tersedia" if img_csv.exists() else "Belum dijalankan")
+    with c1.container(border=True):
+        st.metric("M1 — Benchmark 6 Metrik", "Tersedia" if baseline_csv.exists() else "Belum dijalankan")
+    with c2.container(border=True):
+        st.metric("M2 — ML Surrogate (SAEO)", "Tersedia" if multiseed_csv.exists() else "Belum dijalankan")
+    with c3.container(border=True):
+        st.metric("M3 — AES-128 Modifikasi", "Lulus FIPS 197 KAT")
+    with c4.container(border=True):
+        st.metric("M4 — Evaluasi Citra", "Tersedia" if img_csv.exists() else "Belum dijalankan")
 
     if not best_ml_json.exists() and "last_ga_result" not in st.session_state:
         st.warning(
@@ -160,7 +173,7 @@ def page_dashboard() -> None:
             "Jalankan optimasi melalui halaman **Optimasi Machine Learning** atau jalankan `python main.py --step all`."
         )
 
-    st.subheader("Ringkasan Perbandingan S-Box (Hasil Aktual Terhitung)")
+    st.subheader("Ringkasan perbandingan S-Box (hasil aktual terhitung)")
     default_fit_cfg = load_ga_config(CONFIG_DEFAULT).get("fitness", {}) if CONFIG_DEFAULT.exists() else None
     avail = _get_available_sboxes()
     summary_rows: list[dict[str, Any]] = []
@@ -178,39 +191,44 @@ def page_dashboard() -> None:
                 "SAC (MAE)": round(m["sac_mae"], 5),
                 "BIC-NL (Min)": m["bic_nl_min"],
                 "BIC-SAC (Mean)": round(m["bic_sac_mean"], 5),
+                "BIC-SAC (MAE)": round(m["bic_sac_mae"], 5),
                 "LAP": round(m["lap"], 5),
                 "DAP": round(m["dap"], 6),
                 "DU": m["du"],
-                "Paper SV": round(m["paper_sv"], 4),
+                "FP / OFP": f"{m['fixed_points']} / {m['opposite_fixed_points']}",
                 "Fitness (Geo)": round(f.fitness, 5),
-                "Diff AES (byte)": f"{hd['byte_diff_count']}/256",
+                "Diff AES": f"{hd['byte_diff_count']}/256",
             }
         )
     st.dataframe(pd.DataFrame(summary_rows), width="stretch", hide_index=True)
 
-    st.subheader("Alur Sistem Machine Learning End-to-End (Non-Aljabar)")
-    st.markdown(
-        "1. **Inisialisasi 100% From-Scratch:** Populasi awal berupa permutasi acak murni 0–255 (tanpa AES, tanpa polinomial, tanpa matriks affine).\n"
-        "2. **Ekstraksi 30 Fitur & Pelatihan Online ML (`src/ml_surrogate.py`):** Model `ExtraTreesRegressor` / `RandomForestRegressor` / `MLPRegressor` (`scikit-learn`) dilatih secara online dari arsip S-Box terevaluasi dengan validasi hold-out 80/20 ($R^2$, MAE, RMSE, Spearman $\\rho$).\n"
-        "3. **Screening Kandidat Berbasis UCB:** Di setiap generasi, model ML menyaring pool kandidat $5\\times$ lebih besar memakai *Upper Confidence Bound* ($\\hat{\\mu} + \\beta\\hat{\\sigma}$) sebelum evaluasi eksak 6 metrik & seleksi $(\\mu + \\lambda)$.\n"
-        "4. **AES-128 Modifikasi & Evaluasi Citra:** S-Box hasil ML diinjeksi ke `SubBytes`, `InvSubBytes`, dan `SubWord` Key Expansion pada mode CBC + PKCS#7, lalu diuji *round-trip* 100% identik, Entropy, Histogram, Korelasi, NPCR, dan UACI."
+    st.subheader("Tim proyek & pembagian tanggung jawab modul")
+    team_df = pd.DataFrame(
+        [
+            {"Anggota": "Fiko", "Peran Utama": "Koordinator, S-Box Core & 6 Metrik", "Modul": "src/sbox_core.py, src/sbox_metrics.py"},
+            {"Anggota": "Rozi", "Peran Utama": "Machine Learning Surrogate & Evolusi", "Modul": "src/ml_surrogate.py, src/fitness.py, src/ga_operators.py, src/ga_optimizer.py"},
+            {"Anggota": "Farhan", "Peran Utama": "AES-128 Modifikasi & Mode CBC + PKCS#7", "Modul": "src/modified_aes.py, src/aes_modes.py"},
+            {"Anggota": "Daffa", "Peran Utama": "Pipeline Citra, Statistik Citra & Streamlit", "Modul": "src/image_pipeline.py, src/image_metrics.py, app.py"},
+        ]
     )
+    st.dataframe(team_df, width="stretch", hide_index=True)
 
 
 # ==================== HALAMAN 2: BENCHMARK EKSTERNAL ====================
 def page_baseline() -> None:
-    st.title("Benchmark Eksternal: AES Standard & Paper Referensi (Alamsyah et al., 2025)")
+    st.title("Benchmark eksternal: AES Standard & paper Alamsyah et al. (2025)")
     st.markdown(
-        "Halaman ini menampilkan **benchmark pembanding eksternal saja** untuk memverifikasi keakuratan "
+        "Halaman ini menampilkan **benchmark pembanding eksternal saja** untuk memverifikasi akurasi "
         "kode 6 metrik kita terhadap **Tabel 17, 18, dan 19** paper referensi (`s11071-024-10414-3.pdf`). "
         "Konstruksi S-Box proyek kita **tidak** memakai metode aljabar/affine dari kedua tabel ini."
     )
 
-    choice = st.radio(
-        "Pilih Benchmark Eksternal untuk Diinspeksi:",
-        ["AES Standard (FIPS 197 / Tabel 2)", "Alamsyah Proposed S-box_44 (Tabel 16 — Pembanding Paper)"],
-        horizontal=True,
-    )
+    choice = st.segmented_control(
+        "Pilih benchmark eksternal:",
+        options=["AES Standard (FIPS 197)", "Alamsyah S-box_44 (Paper Tabel 16)"],
+        default="AES Standard (FIPS 197)",
+        key="baseline_choice",
+    ) or "AES Standard (FIPS 197)"
     is_aes = choice.startswith("AES")
     sbox = get_aes_sbox() if is_aes else get_alamsyah_sbox44()
     m = _cached_evaluate_sbox(tuple(sbox))
@@ -218,7 +236,7 @@ def page_baseline() -> None:
 
     _render_metric_cards(m, fit.fitness)
 
-    st.markdown("#### Verifikasi Eksak Rumus 6 Metrik vs. Tabel 19 Paper")
+    st.subheader("Verifikasi eksak rumus 6 metrik vs. Tabel 19 paper")
     m_aes = _cached_evaluate_sbox(tuple(get_aes_sbox()))
     m_s44 = _cached_evaluate_sbox(tuple(get_alamsyah_sbox44()))
     comp_df = pd.DataFrame(
@@ -282,13 +300,13 @@ def page_baseline() -> None:
         st.pyplot(fig_bic)
         plt.close(fig_bic)
 
-    fmt = st.radio("Format Tabel 16×16:", ["Hex", "Decimal"], horizontal=True, key="base_fmt")
+    fmt = st.segmented_control("Format tabel 16×16:", ["Hex", "Decimal"], default="Hex", key="base_fmt") or "Hex"
     st.dataframe(_sbox_to_dataframe(sbox, fmt), width="stretch")
 
 
 # ==================== HALAMAN 3: OPTIMASI MACHINE LEARNING (SAEO) ====================
 def page_ga_optimization() -> None:
-    st.title("Konstruksi S-Box dengan Machine Learning (Surrogate-Assisted Search)")
+    st.title("Konstruksi S-Box dengan Machine Learning (ML-SAEO)")
     st.markdown(
         "Membangun S-Box 8-bit **100% dari awal (`random_scratch`, tanpa AES/aljabar)** menggunakan "
         "model Machine Learning (`ExtraTreesRegressor`, `RandomForestRegressor`, atau `MLPRegressor`) "
@@ -302,13 +320,13 @@ def page_ga_optimization() -> None:
     with st.form("ml_saeo_form"):
         c1, c2, c3 = st.columns(3)
         with c1:
-            exp_name = st.text_input("Nama Eksperimen", value="streamlit_ml_saeo")
-            seed = st.number_input("Random Seed", min_value=0, max_value=999999, value=42, step=1)
-            pop_size = st.slider("Ukuran Populasi (μ)", min_value=12, max_value=80, value=28, step=4)
-            generations = st.slider("Jumlah Generasi", min_value=10, max_value=150, value=35, step=5)
+            exp_name = st.text_input("Nama eksperimen", value="streamlit_ml_saeo")
+            seed = st.number_input("Random seed", min_value=0, max_value=999999, value=42, step=1)
+            pop_size = st.slider("Ukuran populasi (μ)", min_value=12, max_value=80, value=28, step=4)
+            generations = st.slider("Jumlah generasi", min_value=10, max_value=150, value=35, step=5)
         with c2:
             ml_choice = st.selectbox(
-                "Model Machine Learning Surrogate",
+                "Model Machine Learning surrogate",
                 [
                     "extra_trees (ExtraTreesRegressor)",
                     "random_forest (RandomForestRegressor)",
@@ -317,17 +335,17 @@ def page_ga_optimization() -> None:
                 ],
                 index=0,
             )
-            n_estimators = st.slider("Jumlah Pohon (n_estimators)", 20, 150, int(ml_def.get("n_estimators", 60)), 10)
-            pool_factor = st.slider("Faktor Pool Screening ML", 2, 10, int(ml_def.get("pool_factor", 5)), 1)
+            n_estimators = st.slider("Jumlah pohon (n_estimators)", 20, 150, int(ml_def.get("n_estimators", 60)), 10)
+            pool_factor = st.slider("Faktor pool screening ML", 2, 10, int(ml_def.get("pool_factor", 5)), 1)
             ucb_beta = st.slider("Eksplorasi UCB (β)", 0.0, 1.0, float(ml_def.get("ucb_beta", 0.25)), 0.05)
         with c3:
-            crossover_op = st.selectbox("Operator Crossover", ["cx", "pmx", "ox"], index=0)
-            mutation_strength = st.selectbox("Mutation Strength (k swap)", [1, 2, 5, 10], index=1)
-            agg = st.selectbox("Agregasi Fitness", ["geometric", "arithmetic", "penalized_arithmetic"], index=0)
+            crossover_op = st.selectbox("Operator crossover", ["cx", "pmx", "ox"], index=0)
+            mutation_strength = st.selectbox("Mutation strength (k swap)", [1, 2, 5, 10], index=1)
+            agg = st.selectbox("Agregasi fitness", ["geometric", "arithmetic", "penalized_arithmetic"], index=0)
             dap_norm = st.selectbox("Normalisasi DAP", ["du_inverse", "linear"], index=0)
 
         save_to_disk = st.checkbox("Simpan hasil run ke experiments/runs/ & outputs/sbox/", value=False)
-        submitted = st.form_submit_button("Jalankan Konstruksi S-Box Berbasis ML", type="primary")
+        submitted = st.form_submit_button("Jalankan konstruksi S-Box berbasis ML", type="primary", icon=":material/play_arrow:")
 
     if submitted:
         model_key = ml_choice.split(" ", 1)[0].strip()
@@ -379,7 +397,8 @@ def page_ga_optimization() -> None:
             f"Konstruksi selesai (100% from-scratch): Best Fitness = **{res.best_fitness:.6f}** | "
             f"Diff vs AES = **{res.hamming_to_aes['byte_diff_count']}/256 byte** | "
             f"Kandidat disaring ML = **{res.ml_summary.get('candidates_screened_by_ml', 0):,}** | "
-            f"Validasi ML: R² = `{val.get('val_r2')}`, Spearman ρ = `{val.get('val_spearman')}`."
+            f"Validasi ML: R² = `{val.get('val_r2')}`, Spearman ρ = `{val.get('val_spearman')}`.",
+            icon=":material/check_circle:",
         )
         if save_to_disk:
             paths = save_ga_result(res, runs_dir=EXPERIMENTS_RUNS_DIR / "streamlit", sbox_dir=OUTPUTS_SBOX_DIR)
@@ -388,7 +407,7 @@ def page_ga_optimization() -> None:
     if "last_ga_result" in st.session_state:
         res: GAResult = st.session_state["last_ga_result"]
         st.subheader(
-            f"Hasil Sesi Aktif: `{res.experiment_name}` "
+            f"Hasil sesi aktif: `{res.experiment_name}` "
             f"(model={res.ml_summary.get('model_type')}, seed={res.seed}, Diff AES={res.hamming_to_aes['byte_diff_count']}/256)"
         )
         _render_metric_cards(res.best_metrics, res.best_fitness)
@@ -396,21 +415,21 @@ def page_ga_optimization() -> None:
         hist_df = pd.DataFrame(res.history)
         c1, c2 = st.columns(2)
         with c1:
-            st.markdown("**Kurva Konvergensi Fitness (From-Scratch)**")
+            st.markdown("**Kurva konvergensi fitness (from-scratch)**")
             st.line_chart(hist_df.set_index("generation")[["global_best_fitness", "mean_fitness"]])
         with c2:
             if res.ml_summary.get("enabled") and res.ml_summary.get("top_feature_importances"):
-                st.markdown("**Top-10 Feature Importances Model ML**")
+                st.markdown("**Top-10 feature importances model ML**")
                 imp_df = pd.DataFrame(
                     list(res.ml_summary["top_feature_importances"].items()),
                     columns=["Fitur", "Importance"],
                 ).set_index("Fitur")
                 st.bar_chart(imp_df)
             else:
-                st.markdown("**Keragaman Populasi (Unique Count)**")
+                st.markdown("**Keragaman populasi (unique count)**")
                 st.line_chart(hist_df.set_index("generation")[["unique_count"]])
 
-        with st.expander("Rincian Evaluasi ML Surrogate, Skor Q1–Q6 & Ringkasan Populasi"):
+        with st.expander("Rincian evaluasi ML surrogate, skor Q1–Q6 & ringkasan populasi"):
             st.json(
                 {
                     "ml_validation": res.ml_summary.get("final_validation"),
@@ -424,7 +443,7 @@ def page_ga_optimization() -> None:
 
 # ==================== HALAMAN 4: ANALISIS HASIL & EVALUASI ML ====================
 def page_ga_analysis() -> None:
-    st.title("Analisis Hasil Eksperimen & Diagnostik Machine Learning")
+    st.title("Analisis hasil eksperimen & diagnostik Machine Learning")
 
     pilot_csv = EXPERIMENTS_RUNS_DIR / "pilot_comparison.csv"
     multiseed_csv = EXPERIMENTS_RUNS_DIR / "multiseed_summary.csv"
@@ -439,9 +458,14 @@ def page_ga_analysis() -> None:
         return
 
     if pilot_csv.exists():
-        st.subheader("1. Studi Ablasi & Pilot (ML vs Pure GA, ExtraTrees vs RF vs MLP, Crossover, UCB)")
+        st.subheader("1. Studi ablasi & pilot (ML vs Pure GA, ExtraTrees vs RF vs MLP, crossover, UCB)")
         pilot_df = pd.read_csv(pilot_csv)
-        selected_group = st.selectbox("Filter Kelompok Pilot:", ["Semua"] + sorted(pilot_df["group"].unique().tolist()))
+        selected_group = st.segmented_control(
+            "Filter kelompok pilot:",
+            options=["Semua"] + sorted(pilot_df["group"].unique().tolist()),
+            default="Semua",
+            key="pilot_filter",
+        ) or "Semua"
         view_df = pilot_df if selected_group == "Semua" else pilot_df[pilot_df["group"] == selected_group]
         st.dataframe(view_df, width="stretch", hide_index=True)
 
@@ -456,24 +480,28 @@ def page_ga_analysis() -> None:
         plt.close(fig)
 
     if multiseed_csv.exists():
-        st.subheader("2. Eksperimen Multi-Seed ML-SAEO (Kestabilan Lintas Random Seed)")
+        st.subheader("2. Eksperimen multi-seed ML-SAEO (kestabilan lintas random seed)")
         ms_df = pd.read_csv(multiseed_csv)
         st.dataframe(ms_df, width="stretch", hide_index=True)
 
         c1, c2, c3, c4 = st.columns(4)
-        c1.metric("Mean Fitness", f"{ms_df['best_fitness'].mean():.5f}", f"Std={ms_df['best_fitness'].std():.5f}")
-        c2.metric("Best Fitness", f"{ms_df['best_fitness'].max():.5f}", f"Seed {int(ms_df.loc[ms_df['best_fitness'].idxmax(), 'seed'])}")
-        c3.metric("Mean ML Val Spearman ρ", f"{ms_df['ml_val_spearman'].mean():.4f}", f"Mean R²={ms_df['ml_val_r2'].mean():.4f}")
-        c4.metric("Jarak ke AES", f"{int(ms_df['byte_diff_aes'].min())}–{int(ms_df['byte_diff_aes'].max())}/256", "100% Baru")
+        with c1.container(border=True):
+            st.metric("Mean Fitness", f"{ms_df['best_fitness'].mean():.5f}", f"Std={ms_df['best_fitness'].std():.5f}")
+        with c2.container(border=True):
+            st.metric("Best Fitness", f"{ms_df['best_fitness'].max():.5f}", f"Seed {int(ms_df.loc[ms_df['best_fitness'].idxmax(), 'seed'])}")
+        with c3.container(border=True):
+            st.metric("Mean ML Val Spearman ρ", f"{ms_df['ml_val_spearman'].mean():.4f}", f"Mean MAE={ms_df['ml_val_mae'].mean():.4f}")
+        with c4.container(border=True):
+            st.metric("Jarak ke AES", f"{int(ms_df['byte_diff_aes'].min())}–{int(ms_df['byte_diff_aes'].max())}/256", "100% Baru")
 
         if conv_chart.exists():
-            st.image(str(conv_chart), caption="Konvergensi Fitness & Kurva Validasi ML Surrogate Lintas Seed")
+            st.image(str(conv_chart), caption="Konvergensi Fitness & Kurva Validasi ML Surrogate Lintas Seed", width="stretch")
         if diag_chart.exists():
-            st.image(str(diag_chart), caption="Diagnostik Model ML: Prediksi vs Aktual (Hold-Out) & Top-10 Feature Importances")
+            st.image(str(diag_chart), caption="Diagnostik Model ML: Prediksi vs Aktual (Hold-Out) & Top-10 Feature Importances", width="stretch")
 
     best_ml_file = OUTPUTS_SBOX_DIR / "best_ml_sbox.json"
     if best_ml_file.exists():
-        st.subheader("3. Perbandingan Skor Normalisasi Q1–Q6: Best ML-SAEO vs Benchmark Eksternal")
+        st.subheader("3. Perbandingan skor normalisasi Q1–Q6: Best ML-SAEO vs benchmark eksternal")
         ml_sb, ml_meta = load_sbox_json(best_ml_file)
         items = [
             (f"Best ML-SAEO ({ml_meta.get('name', 'ML')})", ml_sb),
@@ -491,9 +519,9 @@ def page_ga_analysis() -> None:
 
 # ==================== HALAMAN 5: INSPEKSI & UNDUH S-BOX ====================
 def page_sbox_inspector() -> None:
-    st.title("Inspeksi, Validasi & Unduh S-Box 16×16")
+    st.title("Inspeksi, validasi, struktur siklus & unduh S-Box 16×16")
 
-    uploaded = st.file_uploader("Opsional: Unggah Custom S-Box (JSON dengan key 'sbox')", type=["json"])
+    uploaded = st.file_uploader("Opsional: unggah custom S-Box (JSON dengan key 'sbox')", type=["json"])
     if uploaded is not None:
         try:
             payload = json.loads(uploaded.read().decode("utf-8"))
@@ -516,15 +544,24 @@ def page_sbox_inspector() -> None:
     fit = compute_fitness(m)
     hd = hamming_distance_sbox(sbox, get_aes_sbox())
 
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Bijective", "VALID" if val.bijective else "INVALID")
-    c2.metric("Balanced (128/128)", "VALID" if val.balanced else "INVALID")
-    c3.metric("Posisi Byte Beda vs AES", f"{hd['byte_diff_count']}/256", f"{hd['byte_diff_ratio']*100:.1f}%")
-    c4.metric("Bit Hamming vs AES", f"{hd['bit_hamming_distance']}/2048", f"{hd['bit_hamming_ratio']*100:.1f}%")
+    c1, c2, c3, c4, c5 = st.columns(5)
+    with c1.container(border=True):
+        st.metric("Bijective & Balanced", "VALID" if (val.bijective and val.balanced) else "INVALID")
+    with c2.container(border=True):
+        st.metric("Posisi Byte Beda vs AES", f"{hd['byte_diff_count']}/256", f"{hd['byte_diff_ratio']*100:.1f}%")
+    with c3.container(border=True):
+        st.metric("Bit Hamming vs AES", f"{hd['bit_hamming_distance']}/2048", f"{hd['bit_hamming_ratio']*100:.1f}%")
+    with c4.container(border=True):
+        st.metric("Fixed / Opposite FP", f"{m['fixed_points']} / {m['opposite_fixed_points']}")
+    with c5.container(border=True):
+        st.metric("Jumlah Siklus", f"{m.get('cycle_count', '-')}", f"Max={max(m.get('cycle_lengths', [0]))}")
+
+    if m.get("cycle_lengths"):
+        st.caption(f"Struktur panjang siklus permutasi: `{m['cycle_lengths']}`")
 
     _render_metric_cards(m, fit.fitness)
 
-    fmt = st.radio("Format Tampilan:", ["Hex", "Decimal"], horizontal=True, key="insp_fmt")
+    fmt = st.segmented_control("Format tampilan:", ["Hex", "Decimal"], default="Hex", key="insp_fmt") or "Hex"
     tab1, tab2, tab3 = st.tabs(["S-Box (16×16)", "Inverse S-Box (16×16)", "Heatmap SAC & BIC-SAC"])
     with tab1:
         st.dataframe(_sbox_to_dataframe(sbox, fmt), width="stretch")
@@ -560,38 +597,47 @@ def page_sbox_inspector() -> None:
         data=json.dumps(dl_payload, indent=2).encode("utf-8"),
         file_name=f"{selected_name.lower().replace(' ', '_')}.json",
         mime="application/json",
+        icon=":material/download:",
+        width="stretch",
     )
     csv_buf = _sbox_to_dataframe(sbox, "Decimal").to_csv().encode("utf-8")
     d2.download_button(
-        "Unduh Matriks 16×16 (CSV)",
+        "Unduh matriks 16×16 (CSV)",
         data=csv_buf,
         file_name=f"{selected_name.lower().replace(' ', '_')}_16x16.csv",
         mime="text/csv",
+        icon=":material/table_view:",
+        width="stretch",
     )
 
 
 # ==================== HALAMAN 6: ENKRIPSI & DEKRIPSI CITRA ====================
 def page_image_crypto() -> None:
-    st.title("Enkripsi & Dekripsi Citra Digital (AES-128 Modifikasi — CBC + PKCS#7)")
+    st.title("Enkripsi & dekripsi citra digital (AES-128 modifikasi — CBC + PKCS#7)")
     _render_academic_disclaimer()
 
     avail = _get_available_sboxes()
-    tab_enc, tab_dec_pkg = st.tabs(["Enkripsi & Round-Trip Dekripsi", "Dekripsi dari Paket Terenkripsi (JSON)"])
+    tab_enc, tab_dec_pkg = st.tabs(["Enkripsi & round-trip dekripsi", "Dekripsi dari paket terenkripsi (JSON)"])
 
     with tab_enc:
         c1, c2 = st.columns([1, 1])
         with c1:
             sbox_name = st.selectbox("Pilih S-Box:", list(avail.keys()), key="img_sbox_sel")
             key_str = st.text_input(
-                "Kunci Eksperimen (32 digit Hex atau Passphrase — tidak disimpan ke disk)",
+                "Kunci eksperimen (32 digit Hex atau passphrase — tidak disimpan ke disk)",
                 value="2b7e151628aed2a6abf7158809cf4f3c",
                 type="password",
                 key="img_key_input",
             )
         with c2:
-            src_mode = st.radio("Sumber Citra:", ["Citra Uji Bawaan (data/images)", "Unggah Citra Sendiri"], horizontal=True)
+            src_mode = st.segmented_control(
+                "Sumber citra:",
+                ["Citra uji bawaan (data/images)", "Unggah citra sendiri"],
+                default="Citra uji bawaan (data/images)",
+                key="img_src_mode",
+            ) or "Citra uji bawaan (data/images)"
             img_data = None
-            if src_mode == "Citra Uji Bawaan (data/images)":
+            if src_mode == "Citra uji bawaan (data/images)":
                 bundled = sorted(
                     p for p in DATA_IMAGES_DIR.iterdir()
                     if DATA_IMAGES_DIR.exists() and p.suffix.lower() in (".tiff", ".tif", ".png", ".jpg", ".jpeg", ".bmp")
@@ -611,10 +657,7 @@ def page_image_crypto() -> None:
                 f"Citra aktif: **{img_data.source_name}** | Dimensi: `{img_data.width} × {img_data.height}` | "
                 f"Mode: `{img_data.mode}` ({img_data.channels} kanal) | Raw bytes: `{len(img_data.pixel_bytes):,}` byte."
             )
-            if img_data.width * img_data.height > 512 * 512:
-                st.warning("Citra beresolusi besar (> 512×512) akan membutuhkan waktu enkripsi beberapa detik pada AES pure-Python.")
-
-            if st.button("Jalankan Enkripsi & Dekripsi Round-Trip", type="primary"):
+            if st.button("Jalankan enkripsi & dekripsi round-trip", type="primary", icon=":material/lock:"):
                 try:
                     key_bytes = derive_key_128(key_str)
                 except ValueError as exc:
@@ -645,7 +688,8 @@ def page_image_crypto() -> None:
             if rt["identical"]:
                 st.success(
                     f"Verifikasi Round-Trip **LOLOS 100% IDENTIK** (`MSE = {rt['mse']:.1f}`, "
-                    f"`Max Abs Diff = {rt['max_abs_diff']}`, waktu enkripsi = `{enc.elapsed_seconds:.3f}s`)."
+                    f"`Max Abs Diff = {rt['max_abs_diff']}`, waktu enkripsi = `{enc.elapsed_seconds:.3f}s`).",
+                    icon=":material/verified:",
                 )
             else:
                 st.error("Verifikasi Round-Trip GAGAL!")
@@ -667,34 +711,40 @@ def page_image_crypto() -> None:
             dl1, dl2, dl3 = st.columns(3)
             pkg_bytes = json.dumps(enc.to_package_dict(), indent=2).encode("utf-8")
             dl1.download_button(
-                "Unduh Paket Terenkripsi Lengkap (JSON)",
+                "Unduh paket terenkripsi (JSON)",
                 data=pkg_bytes,
                 file_name=f"encrypted_{Path(orig.source_name).stem}.json",
                 mime="application/json",
+                icon=":material/download:",
+                width="stretch",
             )
             prev_buf = io.BytesIO()
             enc.preview_image.save(prev_buf, format="PNG")
             dl2.download_button(
-                "Unduh Visual Cipher Preview (PNG)",
+                "Unduh cipher preview (PNG)",
                 data=prev_buf.getvalue(),
                 file_name=f"cipher_preview_{Path(orig.source_name).stem}.png",
                 mime="image/png",
+                icon=":material/image:",
+                width="stretch",
             )
             rec_buf = io.BytesIO()
             rec.image.save(rec_buf, format="PNG")
             dl3.download_button(
-                "Unduh Citra Hasil Dekripsi (PNG)",
+                "Unduh citra hasil dekripsi (PNG)",
                 data=rec_buf.getvalue(),
                 file_name=f"recovered_{Path(orig.source_name).stem}.png",
                 mime="image/png",
+                icon=":material/check:",
+                width="stretch",
             )
 
     with tab_dec_pkg:
         st.markdown("Unggah file paket terenkripsi (`.json`) yang diunduh sebelumnya untuk mendekripsi secara terpisah.")
-        pkg_file = st.file_uploader("Unggah Paket Terenkripsi (JSON)", type=["json"], key="dec_pkg_up")
+        pkg_file = st.file_uploader("Unggah paket terenkripsi (JSON)", type=["json"], key="dec_pkg_up")
         d_sbox_name = st.selectbox("Pilih S-Box yang dipakai saat enkripsi:", list(avail.keys()), key="dec_sbox_sel")
-        d_key_str = st.text_input("Masukkan Kunci Dekripsi:", type="password", key="dec_key_in")
-        if pkg_file is not None and st.button("Dekripsi Paket", key="btn_dec_pkg"):
+        d_key_str = st.text_input("Masukkan kunci dekripsi:", type="password", key="dec_key_in")
+        if pkg_file is not None and st.button("Dekripsi paket", key="btn_dec_pkg", icon=":material/lock_open:"):
             try:
                 pkg_dict = json.loads(pkg_file.read().decode("utf-8"))
                 loaded_enc = EncryptedImageResult.from_package_dict(pkg_dict)
@@ -706,17 +756,18 @@ def page_image_crypto() -> None:
                 p2.image(recovered_img.image, caption="Hasil Dekripsi", width="stretch")
                 out_buf = io.BytesIO()
                 recovered_img.image.save(out_buf, format="PNG")
-                st.download_button("Unduh Citra Pulihan (PNG)", data=out_buf.getvalue(), file_name="decrypted_output.png", mime="image/png")
+                st.download_button("Unduh citra pulihan (PNG)", data=out_buf.getvalue(), file_name="decrypted_output.png", mime="image/png")
             except Exception as exc:
                 st.error(f"Dekripsi gagal (pastikan kunci dan S-Box cocok): {exc}")
 
 
 # ==================== HALAMAN 7: EVALUASI STATISTIK CITRA ====================
 def page_image_evaluation() -> None:
-    st.title("Evaluasi Statistik Citra: Entropy, Histogram, Korelasi, NPCR & UACI")
+    st.title("Evaluasi statistik citra: Entropy, Chi-Square, korelasi, NPCR/UACI & kunci 1-bit")
     st.markdown(
-        "Uji diferensial **NPCR/UACI** dilakukan dengan mengubah tepat **1 komponen piksel** pada `(0, 0)` sebesar `+1 mod 256` "
-        "dan mengenkripsi kedua plaintext dengan key & IV sama khusus untuk protokol sensitivitas terkontrol."
+        "Mencakup **Shannon Entropy**, uji keseragaman histogram **Chi-Square ($\\chi^2 < 293,2478$, $\\alpha=0,05$)**, "
+        "korelasi piksel bertetangga (H/V/D + *scatter plot*), uji diferensial **Wu dkk. (2011) NPCR & UACI**, "
+        "serta **sensitivitas perubahan 1-bit kunci**."
     )
 
     if "last_img_enc" in st.session_state:
@@ -725,34 +776,50 @@ def page_image_evaluation() -> None:
         sbox = st.session_state["last_img_sbox"]
         key_bytes = st.session_state["last_img_key_bytes"]
 
-        st.subheader(f"Evaluasi Sesi Aktif: `{orig.source_name}` dengan `{enc.sbox_name}`")
-        if st.button("Hitung Metrik Citra (Entropy, Histogram, NPCR, UACI)", type="primary"):
-            with st.spinner("Menjalankan uji diferensial 1-piksel dan analisis statistik..."):
+        st.subheader(f"Evaluasi sesi aktif: `{orig.source_name}` dengan `{enc.sbox_name}`")
+        if st.button("Hitung seluruh metrik citra", type="primary", icon=":material/analytics:"):
+            with st.spinner("Menjalankan uji diferensial 1-piksel, uji kunci 1-bit, Chi-Square, dan korelasi..."):
                 im_metrics = calculate_image_metrics(orig, enc, key=key_bytes, sbox=sbox)
             st.session_state["last_img_metrics"] = im_metrics
 
         if "last_img_metrics" in st.session_state:
             im = st.session_state["last_img_metrics"]
-            c1, c2, c3, c4 = st.columns(4)
-            c1.metric("Entropy Original", f"{im['entropy']['original']['overall']:.5f} bit")
-            c2.metric(
-                "Entropy Ciphertext",
-                f"{im['entropy']['cipher_preview']['overall']:.5f} bit",
-                f"Full bytes: {im['entropy']['cipher_full_bytes']:.5f}",
-            )
-            c3.metric("NPCR (Flattened)", f"{im['npcr_uaci']['overall_npcr']:.4f}%", "Rujukan ~99.6%")
-            c4.metric("UACI (Flattened)", f"{im['npcr_uaci']['overall_uaci']:.4f}%", "Rujukan ~33.4%")
+            chi2 = im["chi_square"]["cipher_preview"]
+            wu = im["npcr_uaci"]["wu_2011_thresholds"]
+            ks = im["key_sensitivity_1bit"]
+
+            c1, c2, c3, c4, c5 = st.columns(5)
+            with c1.container(border=True):
+                st.metric("Entropy Cipher", f"{im['entropy']['cipher_preview']['overall']:.5f} bit", f"Asli: {im['entropy']['original']['overall']:.4f}")
+            with c2.container(border=True):
+                st.metric("Chi-Square (χ²)", f"{chi2['mean_chi2']:.2f}", "LOLOS (<293.25)" if chi2["all_channels_pass"] else "Cek per kanal")
+            with c3.container(border=True):
+                st.metric("NPCR (1-Piksel)", f"{im['npcr_uaci']['overall_npcr']:.4f}%", f"Wu > {wu['npcr_crit_005']:.2f}%")
+            with c4.container(border=True):
+                st.metric("UACI (1-Piksel)", f"{im['npcr_uaci']['overall_uaci']:.4f}%", f"Wu [{wu['uaci_low_005']:.2f}–{wu['uaci_high_005']:.2f}%]")
+            with c5.container(border=True):
+                st.metric("Sensitivitas Kunci 1-Bit", f"{ks['npcr_1bit_key']:.3f}%", f"UACI={ks['uaci_1bit_key']:.3f}%")
 
             st.caption(im["npcr_uaci"]["protocol_note"])
 
             t1, t2 = st.columns(2)
             with t1:
-                st.markdown("**NPCR & UACI per Kanal**")
-                ch_df = pd.DataFrame(im["npcr_uaci"]["per_channel"]).T
-                ch_df.columns = ["NPCR (%)", "UACI (%)"]
-                st.dataframe(ch_df.round(4), width="stretch")
+                st.markdown("**NPCR, UACI & Chi-Square per kanal**")
+                rows_ch = []
+                for ch, vals in im["npcr_uaci"]["per_channel"].items():
+                    c2_ch = chi2["per_channel"].get(ch, {})
+                    rows_ch.append(
+                        {
+                            "Kanal": ch,
+                            "NPCR (%)": round(vals["npcr"], 4),
+                            "UACI (%)": round(vals["uaci"], 4),
+                            "Chi-Square (χ²)": round(c2_ch.get("chi2", 0.0), 2),
+                            "Lolos χ² (α=0.05)": c2_ch.get("pass_alpha_005", False),
+                        }
+                    )
+                st.dataframe(pd.DataFrame(rows_ch), width="stretch", hide_index=True)
             with t2:
-                st.markdown("**Korelasi Piksel Bertetangga (Original vs Cipher)**")
+                st.markdown("**Korelasi piksel bertetangga (Original vs Cipher)**")
                 corr_df = pd.DataFrame(
                     {
                         "Original": im["correlation"]["original"],
@@ -768,12 +835,20 @@ def page_image_evaluation() -> None:
             )
             st.pyplot(fig_hist)
             plt.close(fig_hist)
+
+            fig_sc = plot_adjacent_correlation_scatter(
+                orig.pixel_array,
+                enc.preview_array,
+                title=f"Sebaran Korelasi Piksel Bertetangga {orig.source_name} — {enc.sbox_name}",
+            )
+            st.pyplot(fig_sc)
+            plt.close(fig_sc)
     else:
         st.info("Jalankan enkripsi di halaman **Enkripsi & Dekripsi Citra** terlebih dahulu untuk mengevaluasi citra secara interaktif.")
 
     img_csv = OUTPUTS_DIR / "image_metrics_comparison.csv"
     if img_csv.exists():
-        st.subheader("Tabel Perbandingan Batch Citra Uji (Best ML-SAEO vs Benchmark Eksternal)")
+        st.subheader("Tabel perbandingan batch citra uji (Best ML-SAEO vs benchmark eksternal)")
         df_img = pd.read_csv(img_csv)
         st.dataframe(df_img, width="stretch", hide_index=True)
 
@@ -790,15 +865,15 @@ PAGES = {
 }
 
 with st.sidebar:
-    st.markdown("### 🔐 Proyek Kriptografi")
+    st.markdown("### :material/enhanced_encryption: Proyek Kriptografi")
     st.caption("ML-SAEO S-Box (100% From-Scratch) • AES-128 Modifikasi • Citra Digital")
-    selected_page = st.radio("Navigasi Halaman:", list(PAGES.keys()))
+    selected_page = st.radio("Navigasi halaman:", list(PAGES.keys()))
     st.divider()
     st.markdown(
-        "**Metode Konstruksi:**\n"
+        "**Metode konstruksi:**\n"
         "- Machine Learning Surrogate (`scikit-learn`: ExtraTrees / RandomForest / MLP)\n"
         "- 100% Non-Aljabar (tanpa AES seeding)\n\n"
-        "**Benchmark Eksternal Saja:**\n"
+        "**Benchmark eksternal saja:**\n"
         "- NIST FIPS 197 (AES)\n"
         "- Alamsyah et al. (2025) `S-box_44`"
     )

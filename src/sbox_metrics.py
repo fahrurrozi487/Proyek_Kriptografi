@@ -184,6 +184,10 @@ def evaluate_sbox(
     paper_s = (sac_abs_dev + bic_sac_abs_dev) / 2.0
     paper_sv = (120.0 - nl_coord_mean) + sac_abs_dev + (120.0 - bic_nl_mean) + bic_sac_abs_dev
 
+    # 5. Properti struktural tambahan: Fixed Points, Opposite Fixed Points, dan Cycle Structure
+    fixed_points = int(np.sum(s == _X_RANGE))
+    opposite_fixed_points = int(np.sum(s == (255 - _X_RANGE)))
+
     result: dict[str, Any] = {
         "nl_vectorial": nl_vectorial,
         "nl_coord_min": nl_coord_min,
@@ -203,9 +207,29 @@ def evaluate_sbox(
         "du": du,
         "paper_s": paper_s,
         "paper_sv": paper_sv,
+        "fixed_points": fixed_points,
+        "opposite_fixed_points": opposite_fixed_points,
     }
 
     if include_matrices:
+        # Struktur siklus permutasi (panjang tiap siklus terurut menurun)
+        s_py = s.tolist()
+        visited = [False] * 256
+        cycle_lengths: list[int] = []
+        for start in range(256):
+            if visited[start]:
+                continue
+            cur = start
+            clen = 0
+            while not visited[cur]:
+                visited[cur] = True
+                cur = s_py[cur]
+                clen += 1
+            cycle_lengths.append(clen)
+        cycle_lengths.sort(reverse=True)
+        result["cycle_count"] = len(cycle_lengths)
+        result["cycle_lengths"] = cycle_lengths
+
         bic_sac_mat = np.zeros((8, 8), dtype=np.float64)
         for idx, (j, k) in enumerate(_BIC_PAIRS_MSB):
             bic_sac_mat[j, k] = float(bic_sac_pairs[idx])
