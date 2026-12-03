@@ -1,0 +1,41 @@
+experiment_name: pilot_cx
+seed: 42
+ga:
+  population_size: 28
+  generations: 40
+  crossover_operator: cx
+  crossover_prob: 0.8
+  mutation_prob: 0.3
+  mutation_strength: 2
+  tournament_size: 2
+  elitism_count: 4
+  ensure_unique_initial: true
+initialization:
+  mode: random_scratch
+ml_surrogate:
+  enabled: true
+  model_type: extra_trees
+  n_estimators: 60
+  warmup_generations: 4
+  retrain_interval: 6
+  pool_factor: 5
+  local_search_ratio: 0.7
+  ucb_beta: 0.25
+  diversity_pick_ratio: 0.15
+  max_archive_size: 2500
+fitness:
+  aggregation: geometric
+  epsilon: 1.0e-06
+  penalty_lambda: 0.5
+  nl_reference: 112.0
+  bic_nl_metric: bic_nl_min
+  sac_metric: sac_mae
+  bic_sac_metric: bic_sac_mae
+  dap_normalization: du_inverse
+  weights:
+    nl: 1.0
+    sac: 1.0
+    bic_nl: 1.0
+    bic_sac: 1.0
+    lap: 1.0
+    dap: 1.0

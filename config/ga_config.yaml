@@ -1,0 +1,49 @@
+# Konfigurasi Default Machine Learning Surrogate-Assisted Evolutionary S-Box Construction
+# 100% non-aljabar & from-scratch (TANPA polinomial GF(2^8), TANPA matriks affine, TANPA seeding AES).
+
+experiment_name: "saeo_extratrees_cx"
+seed: 42
+
+ga:
+  population_size: 40
+  generations: 90
+  crossover_operator: "cx"         # Pilihan: "cx", "pmx", "ox"
+  crossover_prob: 0.8
+  mutation_prob: 0.3               # Probabilitas mutasi per individu
+  mutation_strength: 2             # Jumlah swap (k) per peristiwa mutasi
+  tournament_size: 2               # Binary Tournament
+  elitism_count: 4                 # Melindungi kandidat terbaik hasil ML-GA
+  ensure_unique_initial: true
+
+initialization:
+  # 100% acak dari awal (from-scratch) — TIDAK menggunakan variasi/seeding AES S-Box
+  mode: "random_scratch"
+
+ml_surrogate:
+  enabled: true                    # Set false khusus untuk kontrol ablasi Pure GA tanpa ML
+  model_type: "extra_trees"        # Pilihan: "extra_trees", "random_forest", "mlp"
+  n_estimators: 60                 # Jumlah pohon untuk ExtraTrees / RandomForest
+  warmup_generations: 4            # Generasi awal untuk mengumpulkan dataset pelatihan ML
+  retrain_interval: 6              # Pelatihan ulang online setiap N generasi
+  pool_factor: 5                   # Jumlah kandidat pool yang disaring ML = pool_factor * slot
+  local_search_ratio: 0.70         # Proporsi kandidat pool dari local 1-2 swap di sekitar elite
+  ucb_beta: 0.25                   # Koefisien eksplorasi Upper Confidence Bound (UCB)
+  diversity_pick_ratio: 0.15       # Proporsi slot eksplorasi acak agar model ML tetap terkalibrasi
+  max_archive_size: 2500           # Kapasitas maksimum arsip pelatihan online
+
+fitness:
+  aggregation: "geometric"         # Pilihan: "geometric", "arithmetic", "penalized_arithmetic"
+  epsilon: 1.0e-6                  # Menghindari produk nol pada geometric mean
+  penalty_lambda: 0.5              # Dipakai jika aggregation == "penalized_arithmetic"
+  nl_reference: 112.0              # Skala referensi NL
+  bic_nl_metric: "bic_nl_min"      # Pilihan: "bic_nl_min" atau "bic_nl_mean"
+  sac_metric: "sac_mae"            # Deviasi rata-rata 64 sel terhadap 0.5
+  bic_sac_metric: "bic_sac_mae"    # Deviasi rata-rata 28 pasangan terhadap 0.5
+  dap_normalization: "du_inverse"  # Q6 = min(1.0, 4.0 / DU) — disetujui tim
+  weights:
+    nl: 1.0
+    sac: 1.0
+    bic_nl: 1.0
+    bic_sac: 1.0
+    lap: 1.0
+    dap: 1.0

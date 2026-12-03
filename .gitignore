@@ -1,0 +1,25 @@
+# Python environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.agents/
+
+# Copyrighted reference PDF (keep locally, do not push to public GitHub)
+s11071-024-10414-3.pdf
+
+# Large encrypted base64 packages (regenerated on demand via main.py or Streamlit)
+outputs/encrypted_images/*.bin
+outputs/encrypted_images/*.npz
+outputs/encrypted_images/*_package.json
+*.log

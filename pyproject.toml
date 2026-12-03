@@ -1,0 +1,9 @@
+[project]
+name = "sbox-aes-ga-project"
+version = "1.0.0"
+description = "Pengembangan AES-128 Modifikasi Menggunakan S-Box Hasil Konstruksi Genetic Algorithm untuk Enkripsi Citra Digital"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
