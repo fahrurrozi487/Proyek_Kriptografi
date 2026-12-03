@@ -17,10 +17,12 @@ Catatan protokol uji (Bab 6.4 Dokumen Rancangan Proyek):
 from __future__ import annotations
 
 from pathlib import Path
+import sys
 from typing import Any, Sequence
 
 import matplotlib
-matplotlib.use("Agg")
+if "ipykernel" not in sys.modules and "inline" not in str(matplotlib.get_backend()).lower():
+    matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
